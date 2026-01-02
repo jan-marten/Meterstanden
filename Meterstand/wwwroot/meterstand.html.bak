@@ -55,28 +55,28 @@
 		$("#meterstandenTable").find('tbody')
 			.append($('<tr>')
 				.append($('<td>')
-					.append(data[0][0].substr(0,10)) //date
+					.append(data[0][0].substr(0,10)) //date = TIMESTAMP_LOCAL
 				)
 				.append($('<td>')
-					.append(data[0][2]) //E1 dal
+					.append(data[0][2]) //E1 dal = CONSUMPTION_KWH_LOW
 				)
 				.append($('<td>')
-					.append(data[0][3]) //E2 normaal
+					.append(data[0][3]) //E2 normaal = CONSUMPTION_KWH_HIGH
 				)
 				.append($('<td>')
 					.append('...') // E totaal
 				)
 				.append($('<td>')
-					.append(data[0][4]) // E retour dal
+					.append(data[0][4]) // E retour dal = PRODUCTION_KWH_LOW
 				)
 				.append($('<td>')
-					.append(data[0][5]) // E retour normaal
+					.append(data[0][5]) // E retour normaal = PRODUCTION_KWH_HIGH
 				)
 				.append($('<td>')
 					.append('...') // E retour totaal
 				)
 				.append($('<td>')
-					.append(data[0][9]) // Gas m3
+					.append(data[0][9]) // Gas m3 = CONSUMPTION_GAS_M3
 				)
 				.append($('<td>')
 					.append('n/a') // Water

@@ -1,5 +1,9 @@
 @page "/meterstanden"
 @inject IHttpClientFactory HttpClientFactory
+@using System.Net.Http.Json
+@using System.Text.Json
+@using System.Linq
+@using Meterstand.Models
 
 <PageTitle>Meterstanden</PageTitle>
 
@@ -13,27 +17,55 @@ else if (!string.IsNullOrEmpty(errorMessage))
 {
     <div class="alert alert-danger">@errorMessage</div>
 }
+else if (results == null || !results.Any())
+{
+    <p>No data available.</p>
+}
 else
 {
-    <pre>@jsonResult</pre>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Consumption dal</th>
+                <th>Consumption piek</th>
+                <th>Consumption totaal</th>
+                <th>Production dal</th>
+                <th>Production piek</th>
+                <th>Production totaal</th>
+                <th>Gas m³</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var kvp in results.OrderBy(k => k.Key))
+            {
+                var date = kvp.Key;
+                var dto = kvp.Value;
+                <tr>
+                    <td>@date.ToString("yyyy-MM-dd")</td>
+                    <td>@(dto?.ConsumptionKwhLow?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ConsumptionKwhHigh?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ConsumptionKwhTotal?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ProductionKwhLow?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ProductionKwhHigh?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ProductionKwhTotal?.ToString("0") ?? "-")</td>
+                    <td>@(dto?.ConsumptionGasM3?.ToString("0") ?? "-")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
 }
 
 @code {
     private bool isLoading = true;
-    private string? jsonResult;
     private string? errorMessage;
+    private Dictionary<DateOnly, GasPowerDto?> results = new();
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            var client = HttpClientFactory.CreateClient();
-            // Replace this URL with the real API endpoint
-            var response = await client.GetAsync("http://nas.local:8010/api/v1/powergas/hour?limit=1&sort=asc&starttime=2025-01-01%2018:00:00");
-            response.EnsureSuccessStatusCode();
-
-            var content = await response.Content.ReadAsStringAsync();
-            jsonResult = content;
+            results = await GetPowerGasPerHourForLastYearAsync();
         }
         catch (Exception ex)
         {
@@ -43,5 +75,100 @@ else
         {
             isLoading = false;
         }
+    }
+
+    private async Task<GasPowerDto?> GetPowerGasPerHourOnDate(DateOnly date)
+    {
+        var client = HttpClientFactory.CreateClient();
+
+        // Build starttime at 18:00:00 for the given date and URL-encode it
+        var startDateTime = new DateTime(date.Year, date.Month, date.Day, 18, 0, 0);
+        var starttimeParam = Uri.EscapeDataString(startDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+
+        var url = $"http://nas.local:8010/api/v1/powergas/hour?limit=1&sort=asc&starttime={starttimeParam}";
+
+        var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+
+        var content = await response.Content.ReadAsStringAsync();
+        Console.WriteLine($"Response content for {date}: {content}");
+
+        try
+        {
+            // The API sometimes returns a JSON-string (a quoted string containing the actual JSON array).
+            // If so, deserialize once to unwrap the inner JSON text.
+            string jsonArrayText = content;
+            if (!string.IsNullOrWhiteSpace(content) && content.Length >= 2 && content[0] == '"' && content[^1] == '"')
+            {
+                // Unwrap the quoted JSON string to get the real JSON array text
+                jsonArrayText = System.Text.Json.JsonSerializer.Deserialize<string>(content) ?? content;
+            }
+
+            using var doc = JsonDocument.Parse(jsonArrayText);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return null;
+
+            // Expected structure: [ [ "TIMESTAMP_LOCAL", TIMESTAMP_UTC, CONSUMPTION_KWH_LOW, ... ] ]
+            foreach (var row in doc.RootElement.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                var values = row.EnumerateArray().ToArray();
+
+                var dto = new GasPowerDto
+                {
+                    TimestampLocal = values.Length > 0 && values[0].ValueKind == JsonValueKind.String ? values[0].GetString() : null,
+                    TimestampUtc = values.Length > 1 && values[1].ValueKind == JsonValueKind.Number ? values[1].GetInt64() : null,
+                    ConsumptionKwhLow = values.Length > 2 && values[2].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[2].GetDouble()) : null,
+                    ConsumptionKwhHigh = values.Length > 3 && values[3].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[3].GetDouble()) : null,
+                    ProductionKwhLow = values.Length > 4 && values[4].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[4].GetDouble()) : null,
+                    ProductionKwhHigh = values.Length > 5 && values[5].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[5].GetDouble()) : null,
+                    ConsumptionDeltaKwh = values.Length > 6 && values[6].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[6].GetDouble()) : null,
+                    ProductionDeltaKwh = values.Length > 7 && values[7].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[7].GetDouble()) : null,
+                    TariffCode = values.Length > 8 && values[8].ValueKind == JsonValueKind.String ? values[8].GetString() : null,
+                    ConsumptionGasM3 = values.Length > 9 && values[9].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[9].GetDouble()) : null,
+                    ConsumptionGasDeltaM3 = values.Length > 10 && values[10].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[10].GetDouble()) : null
+                };
+
+                return dto;
+            }
+
+            return null;
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"JSON parse error for {date}: {ex}");
+            throw;
+        }
+    }
+    
+    private async Task<Dictionary<DateOnly, GasPowerDto?>> GetPowerGasPerHourForLastYearAsync()
+    {
+        var results = new Dictionary<DateOnly, GasPowerDto?>();
+
+        // Determine first day of current month
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var firstOfCurrentMonth = new DateOnly(today.Year, today.Month, 1);
+
+        // Include 13 months total: current month + previous 12 months. Iterate from oldest to newest.
+        for (int monthsBack = 12; monthsBack >= 0; monthsBack--)
+        {
+            var date = firstOfCurrentMonth.AddMonths(-monthsBack);
+            try
+            {
+                var content = await GetPowerGasPerHourOnDate(date);
+                results[date] = content;
+            }
+            catch (Exception ex)
+            {
+                // on error store null and capture message for UI
+                results[date] = null;
+                // keep last error message visible
+                errorMessage = ex.Message;
+            }
+        }
+
+        return results;
     }
 }
