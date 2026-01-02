@@ -1,0 +1,11 @@
+services:
+  meterstand:
+    build:
+      context: ./Meterstand
+      dockerfile: Dockerfile
+    image: meterstand:latest
+    ports:
+      - "8011:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+    restart: unless-stopped
