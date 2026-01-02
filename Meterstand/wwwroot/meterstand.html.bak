@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="nl">
+<head>
+	<title>Meterstanden</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+
+	<script	src="jquery-3.6.0.min.js"></script>
+	<script src="moment-2.29.4.min.js"></script>
+
+<body>
+
+<h1>Meterstanden</h1>
+
+<a href="../">Terug</a>
+<br>
+<br>
+
+<table id="meterstandenTable" border="1">
+	<tbody>
+		<th>Date</th>
+		<th>E1(dal)</th>
+		<th>E2(normaal)</th>
+		<th>E totaal</th>
+		<th>E retour (dal)</th>
+		<th>E retour (normaal)</th>
+		<th>E retour totaal</th>
+		<th>Gas m3</th>
+		<th>Water</th>
+	</tbody>
+</table>	
+
+<br>
+<br>
+<script>
+	var P1MonitorIP = 'nas.local:8010'
+	var P1MonitorUrl = 'http://' + P1MonitorIP + '/api/v1';
+
+    function loadData(date) {
+        //var url = P1MonitorUrl + '/json/apiV1p1data.php?order=desc&limit=1&outputmode=array';
+		// Header: 'X-APIkey': P1MonitorApiKey
+
+		var url = P1MonitorUrl + '/powergas/hour?limit=1&sort=asc&starttime=' + formatDateTimeQuery(date);
+		console.log('loadData:' + url);
+		$.get({url: url
+		}).done(function(data){
+			console.log('got data:' + data);
+			addDataRowToTable(data);
+		}).fail(function(xhr, error){
+			console.log('got an error:' + status);
+		});
+    }
+	
+	function addDataRowToTable(data){
+		console.log('addDataRowToTable!');
+		$("#meterstandenTable").find('tbody')
+			.append($('<tr>')
+				.append($('<td>')
+					.append(data[0][0].substr(0,10)) //date
+				)
+				.append($('<td>')
+					.append(data[0][2]) //E1 dal
+				)
+				.append($('<td>')
+					.append(data[0][3]) //E2 normaal
+				)
+				.append($('<td>')
+					.append('...') // E totaal
+				)
+				.append($('<td>')
+					.append(data[0][4]) // E retour dal
+				)
+				.append($('<td>')
+					.append(data[0][5]) // E retour normaal
+				)
+				.append($('<td>')
+					.append('...') // E retour totaal
+				)
+				.append($('<td>')
+					.append(data[0][9]) // Gas m3
+				)
+				.append($('<td>')
+					.append('n/a') // Water
+				)				
+			);
+	}
+	
+	function getFirstDayOfMonth(year, month) {
+		return new Date(year, month, 1);
+	}
+
+	function getPreviousMonth(date){
+		date.setDate(0);
+		var result = getFirstDayOfMonth(date.getFullYear(), date.getMonth());
+		return result;
+	}
+	
+	function formatDateTimeQuery(date) {
+		return moment(date).format('YYYY-MM-DD') + ' 18:00:00';
+	}
+
+	$(function(){
+		var date = new Date();
+		date = getFirstDayOfMonth(date.getFullYear(), date.getMonth());
+		
+		for (var index = 0; index < 13; index++){
+			loadData(date); // set quick for the first time.
+			date = getPreviousMonth(date);
+		}
+	});
+	
+</script>
+
+</body>
+</html>
