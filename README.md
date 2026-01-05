@@ -10,7 +10,23 @@ Initially I used a simple HTML/Javascript page to get monthly energy consumption
 - [P1 cable](https://www.sossolutions.nl/slimme-meter-kabel-p1-kabel-3-meter)
 
 # Todo
-- Run image on NAS
 - Replace hardcoded values with configuration options
 - Clean up UI
 - Generate .NET API client
+- Pipeline (commit - PR - build - push to ACR - deploy to NAS)
+
+# Azure Container Registry
+- docker tag meterstand jmthuis.azurecr.io/meterstand
+- docker push jmthuis.azurecr.io/meterstand
+
+- create ACR token credentials
+- 
+```
+TOKEN_NAME=<token name>
+TOKEN_PWD=<token password>
+
+echo $TOKEN_PWD | docker login --username $TOKEN_NAME --password-stdin <hostname>.azurecr.io
+
+sudo docker pull <hostname>.azurecr.io/meterstand
+
+```
