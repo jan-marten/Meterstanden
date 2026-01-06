@@ -14,6 +14,7 @@ Initially I used a simple HTML/Javascript page to get monthly energy consumption
 - Clean up UI
 - Generate .NET API client
 - Pipeline (commit - PR - build - push to ACR - deploy to NAS)
+- Replace AzureCR with [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
 # Azure Container Registry
 - docker tag meterstand jmthuis.azurecr.io/meterstand
