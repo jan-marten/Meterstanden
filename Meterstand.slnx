@@ -3,5 +3,8 @@
     <File Path="docker-compose.yml" />
     <File Path="README.md" />
   </Folder>
+  <Folder Name="/Solution Items/Github workflows/">
+    <File Path=".github/workflows/docker-image.yaml" />
+  </Folder>
   <Project Path="Meterstand/Meterstand.csproj" />
 </Solution>
