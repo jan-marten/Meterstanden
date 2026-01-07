@@ -15,4 +15,5 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - name: Build the Docker image
+      working-directory: Meterstand
       run: docker build . --file Dockerfile --tag jan-marten/meterstand:${{ github.sha }}
