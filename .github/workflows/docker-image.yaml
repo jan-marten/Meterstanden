@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ "master" ]
 
+# Give the workflow permission to publish packages
+permissions:
+  contents: read
+  packages: write
+
 jobs:
 
   build:
@@ -14,6 +19,19 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Log in to GitHub Container Registry
+      uses: docker/login-action@v2
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.PACKAGE_TOKEN }}
     - name: Build the Docker image
       working-directory: Meterstand
-      run: docker build . --file Dockerfile --tag jan-marten/meterstand:${{ github.sha }}
+      run: |
+        docker build . --file Dockerfile \
+          --tag ghcr.io/${{ github.repository_owner }}/meterstand:${{ github.sha }} \
+          --tag ghcr.io/${{ github.repository_owner }}/meterstand:latest
+    - name: Push the image to ghcr.io
+      run: |
+        docker push ghcr.io/${{ github.repository_owner }}/meterstand:${{ github.sha }}
+        docker push ghcr.io/${{ github.repository_owner }}/meterstand:latest
