@@ -14,20 +14,15 @@ Initially I used a simple HTML/Javascript page to get monthly energy consumption
 - Clean up UI
 - Generate .NET API client
 - Pipeline (commit - PR - build - push to ACR - deploy to NAS)
-- Replace AzureCR with [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
-# Azure Container Registry
-- docker tag meterstand jmthuis.azurecr.io/meterstand
-- docker push jmthuis.azurecr.io/meterstand
-
-- create ACR token credentials
-- 
+# Github Container Registry
+Use the following script
 ```
 TOKEN_NAME=<token name>
 TOKEN_PWD=<token password>
 
-echo $TOKEN_PWD | docker login --username $TOKEN_NAME --password-stdin <hostname>.azurecr.io
+echo $TOKEN_PWD | docker login --username $TOKEN_NAME --password-stdin ghcr.io
 
-sudo docker pull <hostname>.azurecr.io/meterstand
+sudo docker pull ghcr.io/$TOKEN_NAME/meterstand
 
 ```
