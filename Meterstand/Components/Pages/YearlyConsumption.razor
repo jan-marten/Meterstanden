@@ -1,0 +1,196 @@
+@page "/jaarlijkse-consumptie"
+@inject IHttpClientFactory HttpClientFactory
+@using System.Net.Http.Json
+@using System.Text.Json
+@using System.Linq
+@using Meterstand.Models
+@rendermode InteractiveServer
+
+
+<PageTitle>Jaarverbruik</PageTitle>
+
+<h3>Jaarverbruik</h3>
+
+<div class="mb-3">
+    <label for="dateInput" class="form-label">Kies datum</label>
+    <input id="dateInput" class="form-control" type="date" @bind="selectedDate" />
+</div>
+
+<button class="btn btn-primary mb-3" @onclick="CalculateYearly">Bereken jaarverbruik</button>
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+else if (currentReading == null && previousReading == null)
+{
+    <p>Kies een datum en klik op "Bereken jaarverbruik".</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Type</th>
+                <th>@selectedDate.ToString("yyyy-MM-dd")</th>
+                <th>@oneYearAgo.ToString("yyyy-MM-dd")</th>
+                <th>Jaarverbruik</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Consumption dal (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ConsumptionKwhLow)</td>
+                <td>@FormatDecimal(previousReading?.ConsumptionKwhLow)</td>
+                <td>@FormatDiff(currentReading?.ConsumptionKwhLow, previousReading?.ConsumptionKwhLow)</td>
+            </tr>
+            <tr>
+                <td>Consumption piek (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ConsumptionKwhHigh)</td>
+                <td>@FormatDecimal(previousReading?.ConsumptionKwhHigh)</td>
+                <td>@FormatDiff(currentReading?.ConsumptionKwhHigh, previousReading?.ConsumptionKwhHigh)</td>
+            </tr>
+            <tr>
+                <td>Consumption totaal (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ConsumptionKwhTotal)</td>
+                <td>@FormatDecimal(previousReading?.ConsumptionKwhTotal)</td>
+                <td>@FormatDiff(currentReading?.ConsumptionKwhTotal, previousReading?.ConsumptionKwhTotal)</td>
+            </tr>
+            <tr>
+                <td>Production dal (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ProductionKwhLow)</td>
+                <td>@FormatDecimal(previousReading?.ProductionKwhLow)</td>
+                <td>@FormatDiff(currentReading?.ProductionKwhLow, previousReading?.ProductionKwhLow)</td>
+            </tr>
+            <tr>
+                <td>Production piek (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ProductionKwhHigh)</td>
+                <td>@FormatDecimal(previousReading?.ProductionKwhHigh)</td>
+                <td>@FormatDiff(currentReading?.ProductionKwhHigh, previousReading?.ProductionKwhHigh)</td>
+            </tr>
+            <tr>
+                <td>Production totaal (kWh)</td>
+                <td>@FormatDecimal(currentReading?.ProductionKwhTotal)</td>
+                <td>@FormatDecimal(previousReading?.ProductionKwhTotal)</td>
+                <td>@FormatDiff(currentReading?.ProductionKwhTotal, previousReading?.ProductionKwhTotal)</td>
+            </tr>
+            <tr>
+                <td>Gas (m³)</td>
+                <td>@FormatDecimal(currentReading?.ConsumptionGasM3)</td>
+                <td>@FormatDecimal(previousReading?.ConsumptionGasM3)</td>
+                <td>@FormatDiff(currentReading?.ConsumptionGasM3, previousReading?.ConsumptionGasM3)</td>
+            </tr>
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool isLoading = false;
+    private string? errorMessage;
+
+    // input as string because Input date binds naturally to yyyy-MM-dd
+    //private string selectedDateString = DateTime.Today.ToString("yyyy-MM-dd");
+    private DateOnly selectedDate = DateOnly.Parse(DateTime.Today.ToString("yyyy-MM-dd"));
+    private DateOnly oneYearAgo => selectedDate.AddYears(-1);
+
+    private GasPowerDto? currentReading;
+    private GasPowerDto? previousReading;
+
+    private string FormatDecimal(decimal? d) => d.HasValue ? d.Value.ToString("0") : "-";
+
+    private string FormatDiff(decimal? current, decimal? previous)
+    {
+        if (!current.HasValue || !previous.HasValue)
+            return "-";
+
+        var diff = current.Value - previous.Value;
+        return diff.ToString("0");
+    }
+
+    private async Task CalculateYearly()
+    {
+        isLoading = true;
+        errorMessage = null;
+        currentReading = null;
+        previousReading = null;
+
+        try
+        {
+            currentReading = await GetPowerGasPerHourOnDate(selectedDate);
+            previousReading = await GetPowerGasPerHourOnDate(oneYearAgo);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<GasPowerDto?> GetPowerGasPerHourOnDate(DateOnly date)
+    {
+        var client = HttpClientFactory.CreateClient();
+
+        var startDateTime = new DateTime(date.Year, date.Month, date.Day, 18, 0, 0);
+        var starttimeParam = Uri.EscapeDataString(startDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+
+        var url = $"http://nas.local:8010/api/v1/powergas/hour?limit=1&sort=asc&starttime={starttimeParam}";
+
+        var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+
+        var content = await response.Content.ReadAsStringAsync();
+
+        try
+        {
+            string jsonArrayText = content;
+            if (!string.IsNullOrWhiteSpace(content) && content.Length >= 2 && content[0] == '"' && content[^1] == '"')
+            {
+                jsonArrayText = System.Text.Json.JsonSerializer.Deserialize<string>(content) ?? content;
+            }
+
+            using var doc = JsonDocument.Parse(jsonArrayText);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return null;
+
+            foreach (var row in doc.RootElement.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                var values = row.EnumerateArray().ToArray();
+
+                var dto = new GasPowerDto
+                {
+                    TimestampLocal = values.Length > 0 && values[0].ValueKind == JsonValueKind.String ? values[0].GetString() : null,
+                    TimestampUtc = values.Length > 1 && values[1].ValueKind == JsonValueKind.Number ? values[1].GetInt64() : null,
+                    ConsumptionKwhLow = values.Length > 2 && values[2].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[2].GetDouble()) : null,
+                    ConsumptionKwhHigh = values.Length > 3 && values[3].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[3].GetDouble()) : null,
+                    ProductionKwhLow = values.Length > 4 && values[4].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[4].GetDouble()) : null,
+                    ProductionKwhHigh = values.Length > 5 && values[5].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[5].GetDouble()) : null,
+                    ConsumptionDeltaKwh = values.Length > 6 && values[6].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[6].GetDouble()) : null,
+                    ProductionDeltaKwh = values.Length > 7 && values[7].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[7].GetDouble()) : null,
+                    TariffCode = values.Length > 8 && values[8].ValueKind == JsonValueKind.String ? values[8].GetString() : null,
+                    ConsumptionGasM3 = values.Length > 9 && values[9].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[9].GetDouble()) : null,
+                    ConsumptionGasDeltaM3 = values.Length > 10 && values[10].ValueKind == JsonValueKind.Number ? Convert.ToDecimal(values[10].GetDouble()) : null
+                };
+
+                return dto;
+            }
+
+            return null;
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"JSON parse error for {date}: {ex}");
+            throw;
+        }
+    }
+}
