@@ -1,5 +1,5 @@
 @page "/jaarlijkse-consumptie"
-@inject IHttpClientFactory HttpClientFactory
+@inject Meterstand.Services.P1MonitorClient P1MonitorClient
 @using System.Net.Http.Json
 @using System.Text.Json
 @using System.Linq
@@ -136,17 +136,7 @@ else
 
     private async Task<GasPowerDto?> GetPowerGasPerHourOnDate(DateOnly date)
     {
-        var client = HttpClientFactory.CreateClient();
-
-        var startDateTime = new DateTime(date.Year, date.Month, date.Day, 18, 0, 0);
-        var starttimeParam = Uri.EscapeDataString(startDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
-
-        var url = $"http://nas.local:8010/api/v1/powergas/hour?limit=1&sort=asc&starttime={starttimeParam}";
-
-        var response = await client.GetAsync(url);
-        response.EnsureSuccessStatusCode();
-
-        var content = await response.Content.ReadAsStringAsync();
+        var content = await P1MonitorClient.GetPowerGasHourAsync(date);
 
         try
         {
