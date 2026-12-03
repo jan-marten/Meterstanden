@@ -4,6 +4,9 @@
 @using System.Text.Json
 @using System.Linq
 @using Meterstand.Models
+@using Meterstand.Services
+@rendermode InteractiveServer
+@implements IDisposable
 
 <PageTitle>Meterstanden</PageTitle>
 
@@ -11,7 +14,23 @@
 
 @if (isLoading)
 {
-    <p>Loading...</p>
+    <div role="status" aria-live="polite">
+        <p><strong>@loadingStatus.Phase</strong> meter readings...</p>
+        @if (loadingStatus.Phase == "Waiting to retry")
+        {
+            <p>
+                Retry @loadingStatus.RetryNumber of @loadingStatus.RetryCount
+                in @loadingStatus.SecondsRemaining seconds
+            </p>
+        }
+        else
+        {
+            <p>
+                Timeout: @loadingStatus.SecondsRemaining of @loadingStatus.TimeoutSeconds seconds
+                · Retry @loadingStatus.RetryNumber of @loadingStatus.RetryCount
+            </p>
+        }
+    </div>
 }
 else if (!string.IsNullOrEmpty(errorMessage))
 {
@@ -60,9 +79,38 @@ else
     private bool isLoading = true;
     private string? errorMessage;
     private Dictionary<DateOnly, GasPowerDto?> results = new();
+    private bool dataLoadingStarted;
+    private P1MonitorRequestStatus loadingStatus = new(
+        "Loading",
+        0,
+        P1MonitorClient.RetryCount,
+        0,
+        P1MonitorClient.TimeoutSeconds,
+        P1MonitorClient.TimeoutSeconds);
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
+        P1MonitorClient.StatusChanged += OnP1MonitorStatusChanged;
+    }
+
+    private void OnP1MonitorStatusChanged(P1MonitorRequestStatus status)
+    {
+        loadingStatus = status;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        P1MonitorClient.StatusChanged -= OnP1MonitorStatusChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || dataLoadingStarted)
+            return;
+
+        dataLoadingStarted = true;
+
         try
         {
             results = await GetPowerGasPerHourForLastYearAsync();
@@ -74,6 +122,7 @@ else
         finally
         {
             isLoading = false;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -155,6 +204,7 @@ else
                 results[date] = null;
                 // keep last error message visible
                 errorMessage = ex.Message;
+                break;
             }
         }
 
