@@ -1,4 +1,5 @@
 using Meterstand.Components;
+using Meterstand.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -6,8 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// Register HttpClient for calling external APIs from components
-builder.Services.AddHttpClient();
+builder.Services.AddHttpClient<P1MonitorClient>();
 
 var app = builder.Build();
 
