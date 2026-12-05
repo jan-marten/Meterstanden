@@ -1,6 +1,6 @@
 # Meterstand
 
-This personal project is used with P1-Monitor software from ZTATZ (see https://ztatz.nl). 
+This personal project is used with P1-Monitor software (see https://www.p1-monitor.nl).
 
 Initially I used a simple HTML/Javascript page to get monthly energy consumption from my smart meter. But with an upgrade to a NAS with Docker container this wasn't doable anymore. So I rewrote it into C# with Blazor and a Docker-compose script.
 
@@ -13,7 +13,7 @@ P1MONITOR_BASE_URL=http://p1-monitor.local:8010 docker compose up -d
 
 ## Requirements
 - A NAS with Docker support eg [UGREEN DXP2800](https://nas-eu.ugreen.com/nl-nl/products/ugreen-nasync-dxp2800-nas-storage)
-- P1-Monitor software from [ZTATZ](https://ztatz.nl) as [Docker Image](https://marcel.duketown.com/p1-monitor-docker-versie/)
+- P1-Monitor software from [P1-Monitor](https://www.p1-monitor.nl) as [Docker Image](https://marcel.duketown.com/p1-monitor-docker-versie/)
 - [P1 cable](https://www.sossolutions.nl/slimme-meter-kabel-p1-kabel-3-meter)
 
 # Todo
